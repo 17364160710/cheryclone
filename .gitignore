@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# 打包中间产物
+Payload/
+CheryClone.ipa
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+
+# 本地抓包与凭证
+*.charles
+*.har
+secrets.xcconfig
+AppConfig.local.swift
+
+# 逆向分析产物（不在本仓库范围）
+re/
+.workbuddy/

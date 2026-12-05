@@ -1,0 +1,152 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'Bundle Identifier（留空用默认 com.cheryclone.app）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build unsigned IPA (iOS 16.3+)
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain info
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+          echo "--- SDKs ---"
+          xcodebuild -showsdks | grep -i iphoneos || true
+          echo "--- Project targets / schemes ---"
+          xcodebuild -list -project CheryClone.xcodeproj
+
+      - name: Build
+        env:
+          BUNDLE_ID: ${{ github.event.inputs.bundle_id }}
+        run: |
+          set -o pipefail
+
+          BID="${BUNDLE_ID:-com.cheryclone.app}"
+          echo "Bundle Identifier: $BID"
+
+          xcodebuild \
+            -project CheryClone.xcodeproj \
+            -scheme CheryClone \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BID" \
+            IPHONEOS_DEPLOYMENT_TARGET=16.3 \
+            ONLY_ACTIVE_ARCH=NO \
+            build
+
+      - name: Locate .app bundle
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name "CheryClone.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "::error::未找到 CheryClone.app，编译产物列表如下："
+            find build/Build/Products -maxdepth 3 -print || true
+            exit 1
+          fi
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "找到产物：$APP"
+
+      - name: Verify bundle
+        run: |
+          echo "--- Info.plist ---"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier"  "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion"    "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist"
+          echo "--- Binary ---"
+          file      "$APP/CheryClone"
+          lipo -info "$APP/CheryClone"
+          echo "--- Signature ---"
+          codesign -dv "$APP" 2>&1 || echo "(未签名，TrollStore 会自行 ld 伪签)"
+          echo "--- Size ---"
+          du -sh "$APP"
+
+          # 关键验收：部署目标必须是 16.3，且二进制不得引用 iOS 17+ 符号
+          MINOS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist")
+          if [ "$MINOS" != "16.3" ]; then
+            echo "::error::MinimumOSVersion=$MINOS，预期 16.3"
+            exit 1
+          fi
+
+      - name: Guard against iOS 17+ symbols
+        run: |
+          # A 路线（改 plist 降级）死在 __got 强绑定 iOS17 符号上，
+          # 这里对编译产物做同样的检查，确保没把同类问题带进新工程。
+          BIN="$APP/CheryClone"
+          FAIL=0
+          for SYM in \
+            "onChange2of7initial" \
+            "9onChangedy" \
+            "swift_stdlib_strtod_clocale"
+          do
+            if nm -u "$BIN" 2>/dev/null | grep -q "$SYM"; then
+              echo "::warning::发现可疑符号：$SYM"
+              FAIL=1
+            fi
+          done
+          if [ "$FAIL" = "1" ]; then
+            echo "::error::产物引用了 iOS 17+ 符号，检查是否有代码误用了新 API"
+            exit 1
+          fi
+          echo "符号检查通过：无 iOS 17+ 强引用"
+
+      - name: Package IPA
+        run: |
+          rm -rf Payload CheryClone.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          # TrollStore 可直接安装未签名 ipa
+          zip -qry CheryClone.ipa Payload
+          rm -rf Payload
+          ls -lh CheryClone.ipa
+          echo "SHA256: $(shasum -a 256 CheryClone.ipa | cut -d' ' -f1)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CheryClone-ipa
+          path: CheryClone.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    name: Attach IPA to Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: CheryClone-ipa
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: CheryClone.ipa
+          generate_release_notes: true
