@@ -92,6 +92,24 @@ jobs:
           echo "APP=$APP" >> "$GITHUB_ENV"
           echo "找到产物：$APP"
 
+      - name: Ad-hoc sign
+        run: |
+          # CODE_SIGNING_ALLOWED=NO 会让二进制完全没有 LC_CODE_SIGNATURE，
+          # 部分安装器（含某些 TrollStore 版本、Sideloadly）会直接拒绝。
+          # macOS runner 可做 ad-hoc 签名（-s -），生成合法 CodeDirectory：
+          #   TrollStore 安装时仍会用自己的 entitlements 重签，但前置识别不再被卡。
+          echo "=== 签名前 ==="
+          codesign -dv "$APP" 2>&1 || echo "(未签名)"
+          codesign -dv "$APP/CheryClone" 2>&1 || echo "(未签名)"
+
+          codesign -f -s - "$APP/CheryClone" -v 2>&1 || echo "  主二进制签名失败（继续）"
+          codesign -f -s - "$APP" -v 2>&1 || echo "  bundle 签名失败（继续）"
+
+          echo "=== 签名后 ==="
+          codesign -dv "$APP" 2>&1 || true
+          echo "--- 校验 ---"
+          codesign --verify --verbose=2 "$APP" 2>&1 || echo "(verify 未通过，TrollStore 仍可处理)"
+
       - name: Verify bundle
         run: |
           echo "--- Info.plist ---"
@@ -111,6 +129,13 @@ jobs:
           if [ "$MINOS" != "16.3" ]; then
             echo "::error::MinimumOSVersion=$MINOS，预期 16.3"
             exit 1
+          fi
+
+          echo "--- 签名段 ---"
+          if otool -l "$APP/CheryClone" | grep -q LC_CODE_SIGNATURE; then
+            echo "  LC_CODE_SIGNATURE 存在，安装器可识别"
+          else
+            echo "::warning::二进制无 LC_CODE_SIGNATURE，部分安装器会拒收"
           fi
 
       - name: Guard against iOS 17+ symbols
