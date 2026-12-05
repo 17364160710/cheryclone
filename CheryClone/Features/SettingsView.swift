@@ -287,6 +287,19 @@ struct SettingsView: View {
 
     private var serviceSection: some View {
         Section {
+            NavigationLink {
+                CredentialImportView()
+                    .environmentObject(store)
+            } label: {
+                HStack {
+                    settingTitle("导入登录凭证")
+                    Spacer()
+                    Text("绕过短信登录")
+                        .font(.system(size: 11))
+                        .foregroundStyle(store.isLoggedIn ? Theme.success : Theme.warning)
+                }
+            }
+
             HStack {
                 settingTitle("高德 Key")
                 Spacer()
@@ -455,5 +468,120 @@ struct SettingsView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - 凭证导入
+
+/// 绕过短信登录的直接通道。
+/// 短信接口 /api/v1/common/mobile/sms 有服务端滑块校验（slide.verify.failed），
+/// 纯 API 无法通过；从官方 App 抓包拿到 token 后，粘到这里即可上车。
+struct CredentialImportView: View {
+
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var text: String = ""
+    @State private var message: String?
+    @State private var isError = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("说明")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.textPrimary)
+
+                Text("短信登录接口前面有服务端滑块校验，纯 API 过不去。用抓包工具在官方 App 登录一次，"
+                     + "把响应里的 accessToken / refreshToken / vin 粘到下面，即可跳过登录直接使用车控。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 10) {
+                    Button("填入模板") {
+                        text = AppStore.credentialTemplate
+                        message = nil
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+
+                    Button("从剪贴板粘贴") {
+                        if let s = UIPasteboard.general.string {
+                            text = s
+                            message = nil
+                        }
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.accent)
+
+                    Spacer()
+                }
+
+                TextEditor(text: $text)
+                    .font(.system(size: 12, design: .monospaced))
+                    .frame(minHeight: 200)
+                    .padding(8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Theme.cardBG)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Theme.separator, lineWidth: 0.5)
+                    )
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+
+                if let m = message {
+                    HStack(spacing: 6) {
+                        Image(systemName: isError ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                            .font(.system(size: 12))
+                        Text(m)
+                            .font(.system(size: 12))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(isError ? Theme.danger : Theme.success)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill((isError ? Theme.danger : Theme.success).opacity(0.10))
+                    )
+                }
+
+                Button {
+                    if let err = store.importCredentials(json: text) {
+                        message = err
+                        isError = true
+                    } else {
+                        message = "导入成功，已切换为登录状态"
+                        isError = false
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { dismiss() }
+                    }
+                } label: {
+                    Text("导入并登录")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 48)
+                        .background(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(Theme.accent)
+                        )
+                }
+                .buttonStyle(.plain)
+
+                Text("凭证只写本机钥匙串，退出登录即清除。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(20)
+        }
+        .background(Theme.pageBG.ignoresSafeArea())
+        .navigationTitle("导入凭证")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

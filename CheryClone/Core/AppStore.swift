@@ -174,6 +174,72 @@ final class AppStore: ObservableObject {
         unauthorizedReason = nil
     }
 
+    // MARK: - 手动导入凭证
+
+    /// 绕过短信登录：直接导入抓包得到的 token。
+    /// 短信接口有服务端滑块校验，纯 API 走不通，这条通道是当前最可靠的上车方式。
+    /// 接受形如 {"accessToken":"…","refreshToken":"…","vin":"…"} 或 {"data":{…}} 的 JSON。
+    func importCredentials(json: String) -> String? {
+        let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "内容为空" }
+        guard let data = trimmed.data(using: .utf8) else { return "文本编码失败" }
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return "不是合法的 JSON 对象"
+        }
+        // 兼容 uaa 的 {status,data:{…}} 包装
+        let payload = (obj["data"] as? [String: Any]) ?? obj
+
+        func pick(_ keys: [String]) -> String {
+            for k in keys {
+                if let v = payload[k] as? String, !v.isEmpty { return v }
+                if let n = payload[k] as? Int { return String(n) }
+            }
+            return ""
+        }
+
+        var cred = credentials
+        if cred.phone.isEmpty { cred.phone = KeychainStore.lastPassPhone ?? "" }
+
+        let at = pick(["accessToken", "access_token", "token"])
+        if !at.isEmpty { cred.accessToken = at }
+        let rt = pick(["refreshToken", "refresh_token"])
+        if !rt.isEmpty { cred.refreshToken = rt }
+        let vin = pick(["vin", "VIN", "defaultVin"])
+        if !vin.isEmpty { cred.vin = vin }
+        let carName = pick(["carName", "vehicleName", "modelName"])
+        if !carName.isEmpty { cred.carName = carName }
+        let plate = pick(["plate", "plateNumber", "licensePlate"])
+        if !plate.isEmpty { cred.plate = plate }
+        let iccid = pick(["iccid", "ICCID"])
+        if !iccid.isEmpty { cred.iccid = iccid }
+
+        guard !cred.accessToken.isEmpty else { return "缺少 accessToken" }
+        guard !cred.vin.isEmpty else { return "缺少 vin（车辆识别码）" }
+
+        if cred.channel.isEmpty { cred.channel = "cloudrive" }
+        if cred.platform.isEmpty { cred.platform = "ios" }
+
+        credentials = cred
+        api.credentials = cred
+        KeychainStore.saveCredentials(cred)
+        authPassed = true
+        unauthorizedMessage = nil
+        unauthorizedReason = nil
+        Task { await refresh() }
+        return nil
+    }
+
+    /// 凭证 JSON 模板，便于用户对照抓包结果填写
+    static let credentialTemplate = """
+    {
+      "accessToken": "抓包得到的 access_token",
+      "refreshToken": "抓包得到的 refresh_token（可留空）",
+      "vin": "车辆 VIN",
+      "carName": "车辆名称（可留空）",
+      "plate": "车牌（可留空）"
+    }
+    """
+
     // MARK: - 车况
 
     func refresh() async {

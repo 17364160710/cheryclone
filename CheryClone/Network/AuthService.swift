@@ -24,8 +24,9 @@ final class AuthService {
         guard !cfg.sendSmsCodePath.isEmpty else {
             throw EndpointError.notConfigured("短信验证码接口")
         }
-        var req = APIClient.Request("POST", host: cfg.consumerGateway, path: cfg.sendSmsCodePath)
-        req.setBody(["phone": phone, "platform": "ios"])
+        var req = APIClient.Request("POST", host: cfg.uaaGateway, path: cfg.sendSmsCodePath)
+        // 字段名实测为 mobile，传 phone 会返回 user.mobile.invalid
+        req.setBody(["mobile": phone, "platform": "ios"])
         req.requiresAuth = false
         _ = try await api.sendRaw(req)
     }
@@ -36,27 +37,56 @@ final class AuthService {
         guard !cfg.verifySmsCodePath.isEmpty else {
             throw EndpointError.notConfigured("登录接口")
         }
-        var req = APIClient.Request("POST", host: cfg.consumerGateway, path: cfg.verifySmsCodePath)
-        req.setBody(["phone": phone, "code": code, "platform": "ios", "channel": "app"])
+        var req = APIClient.Request("POST", host: cfg.uaaGateway, path: cfg.verifySmsCodePath)
+        req.setBody(["mobile": phone, "code": code, "platform": "ios", "channel": "app"])
         req.requiresAuth = false
 
-        let resp = try await api.send(req, as: LoginResponseBody.self)
-        var cred = LoginCredentials()
-        cred.phone = phone
-        cred.accessToken = resp.accessToken ?? ""
-        cred.refreshToken = resp.refreshToken ?? ""
-        cred.vin = resp.vin ?? ""
-        cred.carName = resp.carName ?? ""
-        cred.plate = resp.plate ?? ""
-        cred.modelLine = resp.modelLine ?? ""
-        cred.iccid = resp.iccid ?? ""
-        cred.sn = resp.sn ?? ""
-        cred.channel = resp.channel ?? "cloudrive"
-        cred.platform = resp.platform ?? "ios"
-
+        let data = try await api.sendRaw(req)
+        let cred = try Self.parseLoginResponse(data, phone: phone)
         guard cred.isLoggedIn else {
             throw APIError.business(code: "LOGIN", message: "车辆列表里没拿到 VIN")
         }
+        return cred
+    }
+
+    /// uaa 的响应形如 {status, error, message, data:{...}}，
+    /// token 与用户信息在 data 里；兼容平铺结构。
+    static func parseLoginResponse(_ data: Data, phone: String) throws -> LoginCredentials {
+        let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+
+        // 业务失败：status 非 0/200 且带 message
+        if let status = root["status"] as? Int, status != 0, status != 200,
+           let msg = root["message"] as? String, !msg.isEmpty {
+            throw APIError.business(code: String(status), message: msg)
+        }
+        if let err = root["error"] as? String, let msg = root["message"] as? String {
+            throw APIError.business(code: err, message: msg)
+        }
+
+        let payload = (root["data"] as? [String: Any]) ?? root
+
+        func pick(_ keys: [String]) -> String {
+            for k in keys {
+                if let v = payload[k] as? String, !v.isEmpty { return v }
+                if let n = payload[k] as? Int { return String(n) }
+            }
+            return ""
+        }
+
+        var cred = LoginCredentials()
+        cred.phone = phone
+        cred.accessToken  = pick(["accessToken", "access_token", "token"])
+        cred.refreshToken = pick(["refreshToken", "refresh_token"])
+        cred.vin          = pick(["vin", "VIN", "defaultVin"])
+        cred.carName      = pick(["carName", "vehicleName", "modelName"])
+        cred.plate        = pick(["plate", "plateNumber", "licensePlate"])
+        cred.modelLine    = pick(["modelLine", "vehicleModel", "model"])
+        cred.iccid        = pick(["iccid", "ICCID"])
+        cred.sn           = pick(["sn", "SN", "deviceSn"])
+        cred.channel      = pick(["channel"]) 
+        cred.platform     = pick(["platform"])
+        if cred.channel.isEmpty { cred.channel = "cloudrive" }
+        if cred.platform.isEmpty { cred.platform = "ios" }
         return cred
     }
 

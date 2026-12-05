@@ -69,9 +69,24 @@ enum APIPath {
     static let bleAuthDelete = "/car-service/ble-authorized/delete"
     static let bleAuthStatus = "/car-service/ble-authorized/getAuthorizedRecordStatus"
 
-    // [待抓包] 短信登录
-    static let sendSmsCode = ""
-    static let verifySmsCode = ""
+    // [已确认] 短信与短信验证码登录 —— 实测在 uaa2c.chery.cn 上，不在 consumer 网关
+    //
+    //   POST https://uaa2c.chery.cn/api/v1/common/mobile/sms
+    //     → {"status":400,"error":"slide.verify.failed","message":"Slip verification failed"}
+    //       服务端强制滑块校验，需带抓包得到的滑块凭证
+    //
+    //   POST https://uaa2c.chery.cn/api/v1/uaa/mobile/mobile-code-login
+    //     → {"mobile":...} 时报「请输入验证码」，说明 username 字段是 mobile；
+    //       验证码字段名试过 code/smsCode/mobileCode/verifyCode/captcha 等均不认，
+    //       真实结构待抓包
+    static let sendSmsCode = "/api/v1/common/mobile/sms"
+    static let verifySmsCode = "/api/v1/uaa/mobile/mobile-code-login"
+
+    // [已确认] 刷新与其它认证端点
+    static let refreshToken = "/api/v1/uaa/oauth/refresh-token"
+    static let mobileTokenSecret = "/v1/uaa/mobile/token/secret/app"
+    static let biometricLogin = "/api/v1/uaa/biometric/login"
+    static let forgotPassword = "/api/v1/uaa/password/forgot-password-by-mobile"
 
     // [待抓包] 车况
     static let vehicleState = ""
@@ -106,9 +121,10 @@ struct AppConfig {
     var appKey: String = ""
     var appSecret: String = ""
 
-    /// [待抓包] 各业务路径
-    var sendSmsCodePath: String = ""
-    var verifySmsCodePath: String = ""
+    /// 已确认端点用常量兜底（实测在 uaa2c 上），抓包后可在设置页覆盖
+    var sendSmsCodePath: String = APIPath.sendSmsCode
+    var verifySmsCodePath: String = APIPath.verifySmsCode
+    /// [待抓包] 车况 / 行程 / 车控
     var vehicleStatePath: String = ""
     var tripListPath: String = ""
     var controlDispatchPath: String = ""
@@ -117,6 +133,8 @@ struct AppConfig {
     /// 车控网关 base（默认 cloudrive，抓包若发现走 lionCloud 则改这里）
     var controlGateway: String = Hosts.cloudrive
     var consumerGateway: String = Hosts.consumer
+    /// 认证网关：短信与 mobile-code-login 都在这里，不在 consumer
+    var uaaGateway: String = Hosts.uaa
 
     /// 官方 Flutter 3.10 在 iOS 上的 UA 形态
     static let defaultUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
