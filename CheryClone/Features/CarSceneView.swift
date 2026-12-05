@@ -226,7 +226,8 @@ struct CarSceneView: UIViewRepresentable {
             glassNodes.append(rearNode)
 
             // 侧窗 + 车门（左右各一组，做成可旋转的 doorRig）
-            for side in [-1.0, 1.0] {
+            let sides: [Float] = [-1, 1]
+            for side in sides {
                 let doorRig = SCNNode()
                 doorRig.name = "doorRig.\(side > 0 ? "right" : "left")"
                 // 铰链在车头方向
@@ -386,7 +387,8 @@ struct CarSceneView: UIViewRepresentable {
             plateNode = plateN
 
             // 车灯
-            for side in [-1.0, 1.0] {
+            let sides: [Float] = [-1, 1]
+            for side in sides {
                 let lamp = SCNBox(width: 0.42, height: 0.11, length: 0.06, chamferRadius: 0.02)
                 lamp.firstMaterial = material(color: UIColor(white: 0.95, alpha: 1), metalness: 0.3, roughness: 0.15)
                 lamp.firstMaterial?.emission.contents = UIColor(white: 0, alpha: 1)

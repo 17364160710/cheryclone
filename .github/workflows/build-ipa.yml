@@ -39,7 +39,7 @@ jobs:
         env:
           BUNDLE_ID: ${{ github.event.inputs.bundle_id }}
         run: |
-          set -o pipefail
+          set +e
 
           BID="${BUNDLE_ID:-com.cheryclone.app}"
           echo "Bundle Identifier: $BID"
@@ -59,7 +59,27 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="$BID" \
             IPHONEOS_DEPLOYMENT_TARGET=16.3 \
             ONLY_ACTIVE_ARCH=NO \
-            build
+            build > build.log 2>&1
+
+          STATUS=$?
+          echo "=== xcodebuild exit code: $STATUS ==="
+
+          # 把编译错误抽成 annotation：无需 token 即可通过 check-run API 读取原因
+          if grep -qE "(error:|fatal error:)" build.log; then
+            echo "--- 编译错误（已转为 annotation）---"
+            grep -E "(error:|fatal error:)" build.log | sed 's/^[[:space:]]*//' | head -40 | while IFS= read -r line; do
+              echo "::error::$line"
+              echo "  $line"
+            done
+          fi
+
+          if [ $STATUS -ne 0 ]; then
+            echo "--- 原始输出最后 60 行 ---"
+            tail -60 build.log
+            exit $STATUS
+          fi
+
+          tail -15 build.log
 
       - name: Locate .app bundle
         run: |
