@@ -16,6 +16,13 @@ struct PaletteItem: Identifiable, Hashable {
     let hex: UInt32
     let label: String
     var id: String { key }
+
+    /// 无标签构造：色板里按位置书写，比 PaletteItem(key:hex:label:) 可读
+    init(_ key: String, _ hex: UInt32, _ label: String) {
+        self.key = key
+        self.hex = hex
+        self.label = label
+    }
 }
 
 enum Theme {
