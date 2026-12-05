@@ -25,10 +25,31 @@ push 之后去仓库的 **Actions → Build iOS IPA** 看运行结果，完成�
 
 | 步骤 | 作用 |
 |---|---|
-| `Guard against iOS 17+ symbols` | 用 `nm -u` 扫产物，一旦发现 `onChange2of7initial` / `9onChangedy` / `swift_stdlib_strtod_clocale` 就**直接失败**。这就是 A 路线暴毙的那三个符号，必须拦住 |
+| `Guard against iOS 17+ symbols` | 用 `nm -m` 扫产物。**按 back-deploy 性质分两类判**，见下方说明 |
 | `Verify bundle` | 断言 `MinimumOSVersion == 16.3`，打印 `lipo -info` 与签名状态 |
 | `Package IPA` | `Payload/` + `zip`，输出 SHA256 |
 | `release` job | 打 `v*` tag 时自动把 ipa 挂到 Release |
+
+**符号守卫为什么这么写（这是本工程最有价值的一条经验）**
+
+两类符号必须分开判，一刀切会误杀自己的合法产物：
+
+| 符号 | 来源 | 判据 |
+|---|---|---|
+| `onChange(of:initial:_:)`、`Gesture.onChanged` | SwiftUI，iOS 17 引入 | **强引用即失败**。旧系统无实现、无 back-deploy，dyld 启动绑定失败直接崩——cherycar-173 就是死在这三个 `__got` 槽 |
+| `swift_stdlib_strtod_clocale` | libswiftCore，Swift 5.9 引入 | **只告警**。Apple 在 libswiftCore 内置 `$ld$previous$` 重定向做 back-deploy，旧系统会映射到等价实现。这也是大量用 Xcode 15+ 编译、部署 iOS 15 的 App 能在 iOS 15 上照跑的原因 |
+
+首次构建时守卫把 stdlib 符号也当成致命项拦了一次，实际产物里 SwiftUI 那两个符号**根本没出现**（代码写对了），只剩 stdlib 一个。按上述拆分后通过。
+
+**实测构建结果**（2026-12-05，run #7，commit `c618999`）
+
+```
+编译        xcodebuild 成功，无 error
+产物体积    1,094,123 B（1.04 MB）
+产物名      CheryClone.ipa
+SHA256      e22e111e62ceb0119a180e950f098b4fd52778521c565c2f11bb16c803aed78b
+符号检查    无 SwiftUI iOS17 强引用；stdlib 一个弱项按 back-deploy 放行
+```
 
 **额度警告**：macOS runner 计费是 Linux 的 10 倍。公开仓库免费不限；私有仓库走免费额度只有约 **200 分钟/月**（2000 分钟 ÷ 10）。本项目单次构建约 3–5 分钟，私有仓库一个月能跑几十次，够用但别狂刷。
 
@@ -181,11 +202,25 @@ controlResultPath                   // 结果轮询（可选，不填则按下�
 | 层 | 状态 |
 |---|---|
 | 工程结构 / pbxproj | 完成（25 源文件全部登记，无悬空引用，括号平衡） |
-| iOS 16.3 API 合规 | 完成（静态验证 0 违规） |
+| iOS 16.3 API 合规 | 完成（静态验证 0 违规，CI 产物符号检查通过） |
 | UI 层（7 页 + 4 组件） | 完成，结构等价复刻 |
 | 3D 场景 | 完成（程序化车体 + 全材质/动画驱动） |
 | 登录 / 车况 / 行程 / 车控 / PIN 加密 | 逻辑完整，端点待注入 |
-| 编译验证 | **未做**（需要 macOS + Xcode） |
+| **编译** | **已通过**（GitHub Actions macOS runner，Xcode 16） |
+| 打包 | 已通过（未签名 ipa，1.04 MB） |
+| 真机运行 | 待验证（TrollStore 安装后测） |
 | 协议连通验证 | 端点存在性已证，凭证链待抓包 |
 
-下一步优先级：抓包补 `AppConfig` → 在 Mac 上编译 → 真机跑通登录 → 再回来调 UI 视觉细节。
+编译期踩过的坑，按出现顺序（都被 CI annotation 抓到，不是猜的）：
+
+1. `Theme.swift` 色板用 tuple + `ForEach(id: \.key)` —— Swift 不支持 tuple 的 key path
+2. `PaletteItem` 用位置参数但 memberwise init 是 `init(key:hex:label:)`
+3. `PanelCard { }` —— memberwise init 不带 `@ViewBuilder` 标注，尾随闭包匹配不上
+4. `SCNVector3` 只收 `Float`，而 `[(Double, Double)]` 与 `[-1.0, 1.0]` 都是 Double
+5. `for side in [-1.0, 1.0]` 两处同名 `sides` 重复声明
+6. `SCNVector3(0, 0, .pi / 2)` 的 `.pi` 推断歧义
+7. **`endpoints.swift` 里 `enum Path` 遮蔽了 `SwiftUI.Path`** —— 导致 `Path()` 报 "no accessible initializers"
+
+第 7 条最隐蔽：一个跟界面毫无关系的端点常量枚举，把整个工程的 `Path` 变成不可构造。已改名 `APIPath`。
+
+下一步优先级：TrollStore 装包实测 → 抓包补 `AppConfig` → 跑通登录 → 再调 UI 视觉细节。
