@@ -115,25 +115,35 @@ jobs:
 
       - name: Guard against iOS 17+ symbols
         run: |
-          # A 路线（改 plist 降级）死在 __got 强绑定 iOS17 符号上，
-          # 这里对编译产物做同样的检查，确保没把同类问题带进新工程。
+          # A 路线（改 plist 降级 cherycar-173）死在 __got 里 iOS 17 符号的强绑定上，
+          # dyld 启动全量绑定、缺一个即 Symbol not found。
+          # 判据必须是「强引用」而不是「符号存在」：
+          #   部署目标 16.3 时，编译器会把 iOS 17+ 符号生成为 weak external，
+          #   运行时缺失只是置空，不崩。cherycar 之所以崩，是因为它部署目标 17.0，
+          #   同一个符号被编译成强引用。只查符号名会误杀自己的合法产物。
           BIN="$APP/CheryClone"
           FAIL=0
-          for SYM in \
-            "onChange2of7initial" \
-            "9onChangedy" \
-            "swift_stdlib_strtod_clocale"
-          do
-            if nm -u "$BIN" 2>/dev/null | grep -q "$SYM"; then
-              echo "::warning::发现可疑符号：$SYM"
+
+          nm -m "$BIN" > /tmp/nm.txt 2>/dev/null || true
+
+          for SYM in "onChange2of7initial" "9onChangedy" "swift_stdlib_strtod_clocale"; do
+            STRONG=$(grep "$SYM" /tmp/nm.txt | grep -v "weak external" || true)
+            if [ -n "$STRONG" ]; then
+              echo "::error::强引用 iOS 17+ 符号 [$SYM]：$STRONG"
               FAIL=1
+            else
+              WEAK=$(grep "$SYM" /tmp/nm.txt | head -1 || true)
+              if [ -n "$WEAK" ]; then
+                echo "  弱引用（安全，16.3 可加载）：$WEAK"
+              fi
             fi
           done
+
           if [ "$FAIL" = "1" ]; then
-            echo "::error::产物引用了 iOS 17+ 符号，检查是否有代码误用了新 API"
+            echo "::error::产物存在 iOS 17+ 符号的强引用，检查是否有代码误用新 API 或部署目标被改高"
             exit 1
           fi
-          echo "符号检查通过：无 iOS 17+ 强引用"
+          echo "符号检查通过：无 iOS 17+ 强引用（若有出现均为 weak external）"
 
       - name: Package IPA
         run: |
