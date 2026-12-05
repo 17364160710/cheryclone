@@ -4,30 +4,58 @@ iOS 16.3+ 原生 App。UI 按 `cherycar-173.ipa`（瑞云智行）复刻，通�
 
 ---
 
-## 一、怎么跑起来
+## 一、用 GitHub Actions 打包（没有 Mac 就用这个）
 
-只有 Windows 的话，编译必须在 macOS 上做（这是硬约束，不是选择）。
+流水线在 `.github/workflows/build-ipa.yml`，跑在 `macos-15` 上，产出**未签名 ipa**，TrollStore 直接装。
+
+```bash
+# 1. 在 GitHub 上新建一个空仓库（不要勾 README / .gitignore）
+
+# 2. 本地已初始化好 git 并完成首次提交，只需加远端
+cd CheryClone
+git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+push 之后去仓库的 **Actions → Build iOS IPA** 看运行结果，完成后在页面底部下载 `CheryClone-ipa` 产物，解压得到 `CheryClone.ipa`。
+
+**手动触发 + 改包名**：Actions → Build iOS IPA → Run workflow，可填 `bundle_id`。
+
+流水线做四件事，不只是编译：
+
+| 步骤 | 作用 |
+|---|---|
+| `Guard against iOS 17+ symbols` | 用 `nm -u` 扫产物，一旦发现 `onChange2of7initial` / `9onChangedy` / `swift_stdlib_strtod_clocale` 就**直接失败**。这就是 A 路线暴毙的那三个符号，必须拦住 |
+| `Verify bundle` | 断言 `MinimumOSVersion == 16.3`，打印 `lipo -info` 与签名状态 |
+| `Package IPA` | `Payload/` + `zip`，输出 SHA256 |
+| `release` job | 打 `v*` tag 时自动把 ipa 挂到 Release |
+
+**额度警告**：macOS runner 计费是 Linux 的 10 倍。公开仓库免费不限；私有仓库走免费额度只有约 **200 分钟/月**（2000 分钟 ÷ 10）。本项目单次构建约 3–5 分钟，私有仓库一个月能跑几十次，够用但别狂刷。
+
+---
+
+## 二、本地 Mac 编译（可选）
 
 ```bash
 # 1. Mac 上打开
-open CheryClone/CheryClone.xcodeproj
+open CheryClone.xcodeproj
 
 # 2. 改两处再编译
 #    Signing & Capabilities → Team: 选你的开发者账号
 #    Bundle Identifier: 改成你自己的（默认 com.cheryclone.app）
 
-# 3. 命令行编译（可选）
+# 3. 命令行编译
 xcodebuild -project CheryClone.xcodeproj -scheme CheryClone \
-  -sdk iphoneos -configuration Release \
-  IPHONEOS_DEPLOYMENT_TARGET=16.3 \
-  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO build
+  -sdk iphoneos -configuration Release -derivedDataPath build \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+  IPHONEOS_DEPLOYMENT_TARGET=16.3 build
 
 # 4. 打包成 ipa 给 TrollStore
-mkdir -p Payload && cp -R build/Release-iphoneos/CheryClone.app Payload/
-zip -r CheryClone.ipa Payload
+mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/CheryClone.app Payload/
+zip -qry CheryClone.ipa Payload
 ```
 
-Xcode 15 及以上都行。工程用 `objectVersion = 56`，不需要新版特性。
+Xcode 15 及以上都行。工程用 `objectVersion = 56`，不依赖新版特性。
 
 ---
 
