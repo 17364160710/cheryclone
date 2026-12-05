@@ -84,7 +84,6 @@ enum APIPath {
 
     // [已确认] 刷新与其它认证端点
     static let refreshToken = "/api/v1/uaa/oauth/refresh-token"
-    static let mobileTokenSecret = "/v1/uaa/mobile/token/secret/app"
     static let biometricLogin = "/api/v1/uaa/biometric/login"
     static let forgotPassword = "/api/v1/uaa/password/forgot-password-by-mobile"
 
