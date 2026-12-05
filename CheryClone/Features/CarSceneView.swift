@@ -335,13 +335,13 @@ struct CarSceneView: UIViewRepresentable {
                 let tire = SCNCylinder(radius: 0.34, height: 0.24)
                 tire.firstMaterial = material(color: UIColor(white: 0.09, alpha: 1), metalness: 0.0, roughness: 0.9)
                 let tireNode = SCNNode(geometry: tire)
-                tireNode.eulerAngles = SCNVector3(0, 0, .pi / 2)
+                tireNode.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
                 wheelNode.addChildNode(tireNode)
 
                 let rimGeo = SCNCylinder(radius: 0.235, height: 0.245)
                 rimGeo.firstMaterial = material(color: .lightGray, metalness: 1.0, roughness: 0.18)
                 let rimNode = SCNNode(geometry: rimGeo)
-                rimNode.eulerAngles = SCNVector3(0, 0, .pi / 2)
+                rimNode.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
                 wheelNode.addChildNode(rimNode)
                 rimNodes.append(rimNode)
 
@@ -387,8 +387,8 @@ struct CarSceneView: UIViewRepresentable {
             plateNode = plateN
 
             // 车灯
-            let sides: [Float] = [-1, 1]
-            for side in sides {
+            let lampSides: [Float] = [-1, 1]
+            for side in lampSides {
                 let lamp = SCNBox(width: 0.42, height: 0.11, length: 0.06, chamferRadius: 0.02)
                 lamp.firstMaterial = material(color: UIColor(white: 0.95, alpha: 1), metalness: 0.3, roughness: 0.15)
                 lamp.firstMaterial?.emission.contents = UIColor(white: 0, alpha: 1)

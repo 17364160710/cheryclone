@@ -38,8 +38,10 @@ struct Hosts {
 }
 
 // MARK: - 路径
+/// 注意：不要叫 Path。同名会遮蔽 SwiftUI.Path，
+/// 导致视图里 Path() 被解析成这个枚举而编译失败。
 
-enum Path {
+enum APIPath {
     // [已确认] 认证
     static let oauthToken = "/auth/oauth/token"
     static let mobileTokenSecret = "/v1/uaa/mobile/token/secret/app"

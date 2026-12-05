@@ -65,7 +65,7 @@ final class AuthService {
     /// [已确认端点] /car-service/v2/car-appsdk/getTspSdkToken
     func fetchTspSdkToken(vin: String) async throws -> (token: String, expire: Int, asdId: String, dtspId: String) {
         let cfg = api.config
-        var req = APIClient.Request("POST", host: cfg.consumerGateway, path: Path.tspSdkToken)
+        var req = APIClient.Request("POST", host: cfg.consumerGateway, path: APIPath.tspSdkToken)
         req.setBody(["vin": vin, "platform": "ios"])
 
         let resp = try await api.send(req, as: TspTokenBody.self)
@@ -77,7 +77,7 @@ final class AuthService {
 
     /// [已确认端点] /car-service/v2/car-appsdk/getTSPInfo
     func fetchTspInfo(vin: String) async throws -> [String: String] {
-        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: Path.tspInfo)
+        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: APIPath.tspInfo)
         req.setBody(["vin": vin])
         let resp = try await api.send(req, as: [String: FlexValue].self)
         return resp.compactMapValues { $0.stringValue }
@@ -85,7 +85,7 @@ final class AuthService {
 
     /// [已确认端点] 拉取车辆信息
     func fetchVehicle(vin: String) async throws -> LoginResponseBody {
-        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: Path.vehicleInfo)
+        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: APIPath.vehicleInfo)
         req.setBody(["vin": vin])
         return try await api.send(req, as: LoginResponseBody.self)
     }
@@ -98,7 +98,7 @@ final class AuthService {
         guard !api.credentials.sdkToken.isEmpty else {
             throw APIError.business(code: "NO_SDK", message: "未预存车控凭证，请重新登录")
         }
-        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: Path.tspInfo)
+        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: APIPath.tspInfo)
         req.setBody(["vin": api.credentials.vin, "type": "control"])
 
         let data = try await api.sendRaw(req)
@@ -126,7 +126,7 @@ final class AuthService {
 
     /// 取车控 PIN 的 RSA 公钥（车友版原文：「获取车控公钥失败：响应里没有公钥」）
     func fetchControlPublicKey() async throws -> SecKey {
-        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: Path.tspInfo)
+        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: APIPath.tspInfo)
         req.setBody(["vin": api.credentials.vin, "type": "publicKey"])
 
         let data = try await api.sendRaw(req)
@@ -156,7 +156,7 @@ final class AuthService {
               let encNew = ControlCrypto.encryptPIN(new, with: pubKey) else {
             throw APIError.business(code: "PIN_ENC", message: "PIN 加密失败")
         }
-        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: Path.changeControlPassword)
+        var req = APIClient.Request("POST", host: api.config.consumerGateway, path: APIPath.changeControlPassword)
         req.setBody(["oldPassword": encOld, "newPassword": encNew, "vin": api.credentials.vin])
         _ = try await api.sendRaw(req)
     }
