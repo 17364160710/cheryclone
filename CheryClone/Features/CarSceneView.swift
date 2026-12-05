@@ -322,7 +322,7 @@ struct CarSceneView: UIViewRepresentable {
             trunkNode = trunkRig
 
             // 车轮 + 轮毂 + 卡钳
-            let wheelPositions: [(Double, Double)] = [
+            let wheelPositions: [(Float, Float)] = [
                 (-0.86, -1.42), (0.86, -1.42),
                 (-0.86, 1.48), (0.86, 1.48),
             ]
@@ -365,7 +365,8 @@ struct CarSceneView: UIViewRepresentable {
             interiorNodes.append(interiorNode)
 
             // 氛围灯（对应 ambientStripNodes）
-            for (i, z) in [-0.55, 0.0, 0.55].enumerated() {
+            let stripZ: [Float] = [-0.55, 0.0, 0.55]
+            for (i, z) in stripZ.enumerated() {
                 let strip = SCNBox(width: 1.3, height: 0.012, length: 0.02, chamferRadius: 0.006)
                 strip.firstMaterial = material(color: .cyan, metalness: 0.0, roughness: 0.2)
                 let sNode = SCNNode(geometry: strip)

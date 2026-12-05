@@ -410,7 +410,7 @@ struct SettingsView: View {
 
     private func paletteRow(
         _ title: String,
-        palette: [(key: String, hex: UInt32, label: String)],
+        palette: [PaletteItem],
         selected: String,
         onSelect: @escaping (String) -> Void
     ) -> some View {
@@ -425,7 +425,7 @@ struct SettingsView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 9) {
-                    ForEach(palette, id: \.key) { item in
+                    ForEach(palette) { item in
                         Button {
                             onSelect(item.key)
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()

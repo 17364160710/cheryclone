@@ -120,8 +120,15 @@ struct TabBar: View {
 // MARK: - 通用卡片
 
 struct PanelCard<Content: View>: View {
-    var padding: CGFloat = 16
-    @ViewBuilder var content: Content
+    var padding: CGFloat
+    let content: Content
+
+    /// 显式声明 @ViewBuilder init：memberwise initializer 不会带 ViewBuilder 标注，
+    /// 那样 PanelCard { ... } 的尾随闭包无法匹配已构建好的 Content。
+    init(padding: CGFloat = 16, @ViewBuilder content: () -> Content) {
+        self.padding = padding
+        self.content = content()
+    }
 
     var body: some View {
         content
